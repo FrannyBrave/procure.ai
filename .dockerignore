@@ -1,0 +1,11 @@
+.git
+.venv
+.claude
+.devcontainer
+__pycache__
+*.pyc
+.pytest_cache
+.env
+state/
+runs/
+docs/screenshots

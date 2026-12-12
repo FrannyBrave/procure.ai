@@ -325,9 +325,26 @@ def main():
     ap.add_argument("--score", nargs="*", default=[], help="Saved run JSON files to score (no API calls)")
     ap.add_argument("--reproduce", action="store_true",
                     help="Re-verify and rescore the committed historical demo and fresh benchmark (no API calls)")
+    ap.add_argument("--check-gates", action="store_true",
+                    help="With --reproduce, exit non-zero if verified precision/recall < 1.0 or dollar totals regress")
     args = ap.parse_args()
     if args.reproduce:
-        reproduce()
+        results = reproduce()
+        if args.check_gates:
+            failures: list[str] = []
+            for name, res in results.items():
+                if res["verified_detection"]["precision"] < 1.0 or res["verified_detection"]["recall"] < 1.0:
+                    failures.append(f"{name}: verified detection regressed ({res['verified_detection']})")
+                if res["financial"]["amount_exact_matches"] != res["planted"]:
+                    failures.append(f"{name}: exact financial amount mismatch ({res['financial']})")
+                if res["financial"]["verified_usd_found"] != res["financial"]["usd_planted"]:
+                    failures.append(f"{name}: verified USD mismatch ({res['financial']})")
+            if failures:
+                print("OFFLINE EVAL GATES FAILED:", file=sys.stderr)
+                for msg in failures:
+                    print(f"  - {msg}", file=sys.stderr)
+                raise SystemExit(1)
+            print("\nAll offline eval reproduction gates PASSED.")
         return
 
     report = {"created_at": datetime.now().isoformat(timespec="seconds"), "audit": [], "qa": None}

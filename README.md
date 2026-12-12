@@ -263,12 +263,18 @@ pip install -r requirements.txt
   cp .env.example .env && chmod 600 .env   # add your ANTHROPIC_API_KEY locally
   streamlit run app.py
   ```
-- **CLI & Offline Tests:**
+- **CLI, Offline Tests & CI/CD:**
+  Automated on push and PR via [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (Ruff lint, 124 offline `pytest` tests, offline benchmark re-verification gate, and `pip-audit`):
   ```bash
   pytest -q                                                # 124 offline tests, zero API calls
-  python evals/run_eval.py --reproduce                     # offline re-verification + rescoring of both benchmarks
+  python evals/run_eval.py --reproduce --check-gates       # offline re-verification + regression gate on both benchmarks
   python -m agent.loop ask "Which supplier overcharged us the most?"
   python -m agent.loop audit
+  ```
+- **Docker (multi-stage non-root container, fail-closed Public Demo Mode):**
+  ```bash
+  docker build -t procureai .
+  docker run -p 8501:8501 procureai
   ```
 
 ### Local MCP Server (`mcp_server.py`)

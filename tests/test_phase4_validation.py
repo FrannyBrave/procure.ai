@@ -6,10 +6,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import json
-from pathlib import Path
 from types import SimpleNamespace as NS
-
-import pytest
 
 from agent import config, db, loop
 from evals.run_eval import load_truth, score_audit
