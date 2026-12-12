@@ -233,7 +233,7 @@ def test_safe_session_cleanup_preserves_active_and_recent_sessions(tmp_path):
     sessions_dir = tmp_path / "sessions"
     stale = OpsStore(sessions_dir / "sess_stale" / "ops.db", sessions_dir / "sess_stale" / "uploads", is_session_isolated=True, session_id="sess_stale")
     active_old = OpsStore(sessions_dir / "sess_active" / "ops.db", sessions_dir / "sess_active" / "uploads", is_session_isolated=True, session_id="sess_active")
-    fresh = OpsStore(sessions_dir / "sess_fresh" / "ops.db", sessions_dir / "sess_fresh" / "uploads", is_session_isolated=True, session_id="sess_fresh")
+    OpsStore(sessions_dir / "sess_fresh" / "ops.db", sessions_dir / "sess_fresh" / "uploads", is_session_isolated=True, session_id="sess_fresh")
 
     old_ts = time.time() - 48 * 3600
     for d in (stale.db_path.parent, active_old.db_path.parent):

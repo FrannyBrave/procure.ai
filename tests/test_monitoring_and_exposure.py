@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from services.metrics import analyze_exposure, build_monitoring_snapshot, compute_mode_metrics
+from services.metrics import analyze_exposure, build_monitoring_snapshot
 from services.reports import build_markdown_report
 from services.storage import OpsStore
 
