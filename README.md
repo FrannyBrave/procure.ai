@@ -10,6 +10,8 @@ The records in this repository and on the public demo are synthetic, written for
 
 The hosted app runs in public demonstration mode (`PROCUREAI_PUBLIC_DEMO=1`, live Claude off). Visitors can load the synthetic sample, validate CSVs, run offline policy checks, inspect a saved AI audit, record review decisions, open monitoring, and export Markdown or CSV.
 
+[![Live ProcureAI demo: executive overview with verified exposure and policy charts, then Data Ingestion, the compliance audit workbench and saved brief, and the human review queue.](docs/demo/procureai-demo.gif)](https://procureai-compliance-demo.streamlit.app/)
+
 [![CI](https://github.com/FrannyBrave/procurement-compliance-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/FrannyBrave/procurement-compliance-agent/actions/workflows/ci.yml)
 [![Tests](https://img.shields.io/badge/tests-124%20passing-2ea44f)](tests/)
 [![License: view-only, all rights reserved](https://img.shields.io/badge/license-view--only%20%C2%B7%20all%20rights%20reserved-lightgrey)](LICENSE)
