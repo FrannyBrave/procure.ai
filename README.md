@@ -1,14 +1,10 @@
 # ProcureAI — procurement contract-compliance agent
 
-ProcureAI is for procurement, accounts payable, and finance teams who have to check purchase orders and invoices against supplier contracts. Fixed prices, exclusivity, expiry, invoice mismatches, duplicate invoices, and missed volume rebates leak when the terms live in prose and the records live in spreadsheets. A Claude agent investigates the records, deterministic Python re-checks every cited record and dollar amount before a finding counts as verified, and a reviewer decides findings the verifier rejects or scores below 0.80 confidence.
-
-The records in this repository and on the public demo are synthetic, written for the fictional manufacturer Granite Ridge Manufacturing, Inc.
+The data is synthetic and the stakeholders are simulated.
 
 **[Open the live demo](https://procureai-compliance-demo.streamlit.app/)**
 
 [https://procureai-compliance-demo.streamlit.app/](https://procureai-compliance-demo.streamlit.app/)
-
-The hosted app runs in public demonstration mode (`PROCUREAI_PUBLIC_DEMO=1`, live Claude off). Visitors can load the synthetic sample, validate CSVs, run offline policy checks, inspect a saved AI audit, record review decisions, open monitoring, and export Markdown or CSV.
 
 [![Live ProcureAI demo: executive overview with verified exposure and policy charts, then Data Ingestion, the compliance audit workbench and saved brief, and the human review queue.](docs/demo/procureai-demo.gif)](https://procureai-compliance-demo.streamlit.app/)
 
@@ -21,7 +17,21 @@ The hosted app runs in public demonstration mode (`PROCUREAI_PUBLIC_DEMO=1`, liv
 [![MCP](https://img.shields.io/badge/MCP-stdio%20server-111111)](mcp_server.py)
 [![SQLite](https://img.shields.io/badge/SQLite-read--only-003B57?logo=sqlite&logoColor=white)](agent/db.py)
 
-The test badge is the offline suite count verified in this environment (`124 passed`). The CI badge is the live status of [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on `main`.
+**The problem**
+
+Purchase orders and invoices drift from contract terms, and manual checks are slow and rare.
+
+**What I built**
+
+An AI agent investigates purchase orders, invoices, and contracts through read-only tools. The same read-only tools are exposed via an MCP server. This is release v0.9.0, with the live demo above and [handover docs](docs/operational_handover.md).
+
+**Key decisions**
+
+Python re-verifies every finding against source records and recalculates the dollar amount. Unverified findings or findings below 0.80 confidence go to a human review queue, and the original finding is never overwritten. The agent cannot access the answer key.
+
+**Proof it works**
+
+Three saved baseline audits found all 26 planted issues with no false positives, and a fresh benchmark found 10/10. There are 124 offline tests plus an eval gate in CI. Developer UAT passed 17/17, and owner UAT passed 7/7.
 
 ## Screens
 
