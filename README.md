@@ -8,7 +8,7 @@ The data is synthetic and the stakeholders are simulated.
 
 [![Live ProcureAI demo: executive overview with verified exposure and policy charts, then Data Ingestion, the compliance audit workbench and saved brief, and the human review queue.](docs/demo/procureai-demo.gif)](https://procureai-compliance-demo.streamlit.app/)
 
-[![CI](https://github.com/FrannyBrave/procurement-compliance-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/FrannyBrave/procurement-compliance-agent/actions/workflows/ci.yml)
+[![CI](https://github.com/FrannyBrave/procure.ai/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/FrannyBrave/procure.ai/actions/workflows/ci.yml)
 [![Tests](https://img.shields.io/badge/tests-124%20passing-2ea44f)](tests/)
 [![License: view-only, all rights reserved](https://img.shields.io/badge/license-view--only%20%C2%B7%20all%20rights%20reserved-lightgrey)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](.github/workflows/ci.yml)
@@ -161,7 +161,7 @@ The ROI write-up pairs those measured scores with an explicitly hypothetical man
 Requires Python 3.12 (the version in CI and the Docker image). The baseline database, contracts, and `terms.json` are already in the tree.
 
 ```bash
-git clone https://github.com/FrannyBrave/procurement-compliance-agent.git
+git clone https://github.com/FrannyBrave/procure.ai.git
 cd procurement-compliance-agent
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
