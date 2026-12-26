@@ -14,10 +14,13 @@ Run: streamlit run app.py
 
 from __future__ import annotations
 
+from datetime import datetime
 import json
 from pathlib import Path
+import re
 import uuid
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -47,28 +50,74 @@ from services.storage import OpsStore, get_store
 from services.live_runs import ask_state_for, dataset_run_state, draft_supplier_email, persist_live_run
 
 st.set_page_config(
-    page_title="ProcureAI — Procurement Compliance Platform",
+    page_title="ProcureAI | Procurement Compliance Platform",
     page_icon="📑",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# Restrained enterprise styling & clean metric wrapping so values never truncate.
+# Executive enterprise styling & clean metric wrapping so values never truncate.
 st.markdown(
     """
     <style>
-      section[data-testid="stSidebar"] { min-width: 235px !important; max-width: 255px !important; }
-      div.block-container { padding-top: 2rem; padding-left: 2rem; padding-right: 2rem; }
-      div[data-testid="stMetricValue"] { font-size: 1.35rem; line-height: 1.25; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+      section[data-testid="stSidebar"] { min-width: 245px !important; max-width: 265px !important; border-right: 1px solid #E2E8F0; }
+      div.block-container { padding-top: 1.8rem; padding-left: 2rem; padding-right: 2rem; max-width: 1280px; }
+      [data-testid="stMetric"] {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-top: 3px solid #1B365D;
+        border-radius: 10px;
+        padding: 12px 14px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      }
+      div[data-testid="stMetricValue"] { font-size: clamp(1.05rem, 1.55vw, 1.35rem); font-weight: 700; color: #0F172A !important; line-height: 1.25; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; }
       div[data-testid="stMetricValue"] > div { overflow: visible !important; text-overflow: clip !important; white-space: normal !important; }
-      div[data-testid="stMetricLabel"] p { font-size: 0.82rem; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+      div[data-testid="stMetricLabel"], div[data-testid="stMetricLabel"] > div, div[data-testid="stMetricLabel"] p { font-size: 0.78rem; font-weight: 600; color: #475569 !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+      [data-testid="stExpander"], [data-testid="stVerticalBlockBorderWrapper"] {
+        background: #FFFFFF;
+        border-radius: 10px;
+      }
+      .procure-hero {
+        background: linear-gradient(135deg, #0F172A 0%, #1B365D 55%, #0F766E 100%);
+        color: #FFFFFF;
+        border-radius: 14px;
+        padding: 1.45rem 1.75rem;
+        margin-bottom: 1.1rem;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+      }
+      .procure-hero h2 {
+        color: #FFFFFF !important;
+        margin: 0 0 0.35rem 0 !important;
+        font-size: 1.55rem !important;
+        font-weight: 700 !important;
+        letter-spacing: -0.02em;
+      }
+      .procure-hero p {
+        color: #E2E8F0 !important;
+        margin: 0 0 0.85rem 0;
+        font-size: 0.96rem;
+        line-height: 1.5;
+      }
+      .procure-pill-row { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+      .procure-pill {
+        display: inline-block;
+        padding: 0.22rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 600;
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        color: #F8FAFC;
+      }
       .mode-badge {
         display: inline-block; padding: 0.22rem 0.65rem; border-radius: 0.35rem;
         font-size: 0.8rem; font-weight: 600; margin-bottom: 0.35rem;
       }
-      .badge-demo { background: #E8F1F8; color: #1B4F72; border: 1px solid #B7D3E8; }
-      .badge-precheck { background: #EEF6EE; color: #1E5631; border: 1px solid #BDDCC0; }
+      .badge-demo { background: #E8F1F8; color: #1B365D; border: 1px solid #B7D3E8; }
+      .badge-precheck { background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; }
       .badge-live { background: #FEF3E2; color: #8A4B08; border: 1px solid #F2CFA0; }
+      .sidebar-brand { font-size: 1.15rem; font-weight: 800; color: #1B365D; margin-bottom: 0.1rem; }
+      .sidebar-sub { font-size: 0.78rem; color: #64748B; margin-bottom: 0.75rem; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -79,6 +128,59 @@ EXEC_BADGE_CLASS = {
     "historical_demo": "badge-demo",
     "deterministic_precheck": "badge-precheck",
     "live": "badge-live",
+}
+WORKFLOW_LABELS = {
+    "audit": "Compliance Audit",
+    "precheck": "Offline Pre-Check",
+    "ask": "Spend Q&A",
+}
+RUN_STATUS_LABELS = {
+    "completed": "Completed",
+    "error": "Error",
+    "refusal": "Refused",
+    "max_tokens": "Token Limit",
+    "budget_exhausted": "Budget Cap Reached",
+    "interrupted": "Interrupted",
+    "running": "Running",
+}
+REVIEW_STATUS_LABELS = {
+    "pending": "Pending Review",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "auto_accepted": "Auto-Accepted",
+}
+VERIFICATION_LABELS = {
+    "verified": "Verified",
+    "amount_mismatch": "Amount Mismatch",
+    "not_supported": "Not Supported",
+    "unverifiable": "Unverifiable",
+}
+SETTING_LABELS = {
+    "model": "AI Model",
+    "effort": "Reasoning Effort",
+    "max_tool_calls": "Max Tool Calls",
+    "max_cost_usd": "Max Cost per Run (USD)",
+    "max_api_retries": "Max API Retries",
+    "api_timeout_s": "API Timeout (s)",
+    "review_confidence_threshold": "Review Confidence Threshold",
+    "public_demo_mode": "Public Demo Mode",
+    "storage_mode": "Session Storage",
+}
+STORAGE_VALUE_LABELS = {
+    "session_isolated_temp_sqlite": "Private demo session",
+    "local_persistent_sqlite": "Local workspace database",
+}
+ERROR_CATEGORY_LABELS = {
+    "rate_limit": "API Rate Limit",
+    "timeout": "Request Timeout",
+    "authentication": "Authentication",
+    "network": "Network Error",
+    "invalid_response": "Invalid Model Output",
+    "api_or_runtime_error": "Runtime Error",
+    "validation": "Upload Validation",
+    "security": "Security Guardrail",
+    "precheck": "Offline Pre-Check",
+    "report": "Report Export",
 }
 NAV_PAGES = [
     "Overview Dashboard",
@@ -159,6 +261,100 @@ def execution_badge_html(execution_mode: str) -> str:
     return f'<span class="mode-badge {cls}">{label}</span>'
 
 
+def format_utc_ts(ts: str | None) -> str:
+    if not ts:
+        return "-"
+    raw = str(ts).strip().replace("Z", "")
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            dt = datetime.strptime(raw[:19], fmt)
+            return dt.strftime("%b %d, %Y") if fmt == "%Y-%m-%d" else dt.strftime("%b %d, %Y · %H:%M UTC")
+        except ValueError:
+            continue
+    return raw
+
+
+def format_short_ts(ts: str | None) -> str:
+    if not ts:
+        return ""
+    raw = str(ts).strip().replace("Z", "")
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(raw[:19], fmt).strftime("%b %d, %H:%M")
+        except ValueError:
+            continue
+    return raw[:10]
+
+
+def format_run_label(run: dict, *, short: bool = False) -> str:
+    em = run.get("execution_mode", "")
+    mode = run.get("mode", "")
+    if em == "historical_demo":
+        prefix = "Saved Audit" if mode == "audit" else "Saved Q&A"
+    elif em == "deterministic_precheck":
+        prefix = "Pre-Check" if short else "Offline Pre-Check"
+    elif em == "live":
+        prefix = "Live Audit" if mode == "audit" else "Live Q&A"
+    else:
+        prefix = WORKFLOW_LABELS.get(mode, mode.title())
+    if short:
+        return prefix
+    ts_part = format_short_ts(run.get("started_at"))
+    return f"{prefix} ({ts_part})" if ts_part else prefix
+
+
+def format_model_label(model: str | None, effort: str | None = None) -> str:
+    m = (model or "").strip()
+    if not m or m == "deterministic-rules-v1":
+        return "Deterministic rules (offline)"
+    eff = (effort or "").strip()
+    if eff and eff.lower() not in ("n/a", "none"):
+        return f"{m} ({eff})"
+    return m
+
+
+def render_horizontal_exposure_chart(series: pd.Series, label_title: str, color: str = "#1B365D") -> None:
+    """Render an Altair horizontal bar chart with wide label limits so category/supplier names never clip."""
+    chart_df = series.reset_index()
+    chart_df.columns = [label_title, "Verified Exposure ($)"]
+    chart_height = max(210, len(chart_df) * 34 + 40)
+    chart = (
+        alt.Chart(chart_df)
+        .mark_bar(color=color, cornerRadiusEnd=4)
+        .encode(
+            x=alt.X("Verified Exposure ($):Q", axis=alt.Axis(format="$,.0f", title=None, tickCount=4)),
+            y=alt.Y(
+                f"{label_title}:N",
+                sort="-x",
+                axis=alt.Axis(labelLimit=280, title=None),
+            ),
+            tooltip=[
+                alt.Tooltip(f"{label_title}:N", title=label_title),
+                alt.Tooltip("Verified Exposure ($):Q", format="$,.2f", title="Verified Exposure"),
+            ],
+        )
+        .properties(height=chart_height, padding={"right": 14})
+    )
+    st.altair_chart(chart, width="stretch")
+
+
+def split_audit_brief(text: str) -> tuple[str, str]:
+    """Split a long Markdown audit brief into an executive summary and expandable detail sections."""
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return "", ""
+    # Split before section 2 ("## 2." or second "## ") so visitors see the summary cleanly without a text wall
+    matches = list(re.finditer(r"(?m)^##\s+", cleaned))
+    if len(matches) >= 2:
+        split_at = matches[1].start()
+        return cleaned[:split_at].strip(), cleaned[split_at:].strip()
+    if len(cleaned) > 900:
+        first_para = cleaned.split("\n\n", 2)
+        if len(first_para) >= 2:
+            return "\n\n".join(first_para[:2]), "\n\n".join(first_para[2:])
+    return cleaned, ""
+
+
 def dataset_options() -> dict[str, dict]:
     opts = {
         "baseline": {
@@ -203,7 +399,7 @@ def describe_event(e: dict) -> tuple[str, str | None]:
             label = f"Tool: {e['name']}({', '.join(f'{k}={v}' for k, v in inp.items())})"
             detail = None
         if e.get("is_error"):
-            label = "Error — " + label
+            label = "Error: " + label
             detail = str(e.get("result", ""))[:500]
         return label, detail
     if kind == "thinking":
@@ -231,10 +427,11 @@ def render_trace(trace: list[dict], container) -> None:
 
 
 def run_meta(r: dict) -> str:
+    status_label = RUN_STATUS_LABELS.get(r.get("status", ""), r.get("status", ""))
     return (
         f"{r.get('findings_count', len(r.get('findings', [])))} findings · "
         f"{r.get('tool_calls', 0)} tool calls · {r.get('turns', 0)} turns · "
-        f"${float(r.get('cost_usd') or 0.0):.2f} · {r.get('duration_s', 0)}s · {r.get('status', '')}"
+        f"${float(r.get('cost_usd') or 0.0):.2f} · {r.get('duration_s', 0)}s · {status_label}"
     )
 
 
@@ -269,8 +466,8 @@ def findings_dataframe(findings: list[dict]) -> pd.DataFrame:
                 None if f["verification"]["computed_amount_usd"] is None
                 else float(f["verification"]["computed_amount_usd"])
             ),
-            "Verification": f"{STATUS_ICON.get(f['verification']['status'], '')} {f['verification']['status']}",
-            "Review": f.get("review_status", ""),
+            "Verification": f"{STATUS_ICON.get(f['verification']['status'], '')} {VERIFICATION_LABELS.get(f['verification']['status'], f['verification']['status'])}",
+            "Review": REVIEW_STATUS_LABELS.get(f.get("review_status", ""), f.get("review_status", "")),
             "Confidence": f["confidence"],
             "Evidence": f["evidence"],
         }
@@ -281,8 +478,11 @@ def findings_dataframe(findings: list[dict]) -> pd.DataFrame:
 # ---------------------------------------------------------------- sidebar
 
 with st.sidebar:
-    st.title("ProcureAI")
-    st.caption("Procurement Contract-Compliance Automation")
+    st.markdown(
+        '<div class="sidebar-brand">ProcureAI</div>'
+        '<div class="sidebar-sub">Procurement Contract-Compliance Agent</div>',
+        unsafe_allow_html=True,
+    )
 
     page = st.radio("Workspace", NAV_PAGES, label_visibility="collapsed")
     st.divider()
@@ -290,8 +490,8 @@ with st.sidebar:
     # Server-enforced execution mode control (UI cannot override server-side live restriction)
     if public_demo:
         live_enabled = False
-        st.markdown('<span class="mode-badge badge-demo">Public Demo · Session-Isolated</span>', unsafe_allow_html=True)
-        st.caption("Live Claude API execution is disabled server-side. Offline deterministic pre-checks, CSV validation, historical AI replay, review decisions, and reports are fully available.")
+        st.markdown('<span class="mode-badge badge-demo">Public Demo · Private Session</span>', unsafe_allow_html=True)
+        st.caption("Live Claude API calls are disabled in this public demo. Offline policy pre-checks, CSV validation, saved AI audits, review decisions, and reports are ready to use.")
     elif not live_allowed:
         live_enabled = False
         st.markdown('<span class="mode-badge badge-demo">Offline / Demo Mode</span>', unsafe_allow_html=True)
@@ -316,15 +516,21 @@ with st.sidebar:
         ss.live_enabled = live_enabled
 
     st.divider()
-    storage_label = "Session-isolated temp SQLite" if store.is_session_isolated else "Local persistent SQLite"
+    storage_label = "Private demo session" if store.is_session_isolated else "Local workspace database"
     st.markdown(
-        f"**Model** `{config.MODEL}` (`{config.EFFORT}`)\n\n"
+        f"**Model** `{format_model_label(config.MODEL, config.EFFORT)}`\n\n"
         f"**Budgets** {config.MAX_TOOL_CALLS} tools · ${config.MAX_COST_USD:.2f}/run\n\n"
-        f"**Audit date** `{config.AS_OF_DATE}`\n\n"
+        f"**Audit date** {format_utc_ts(config.AS_OF_DATE)}\n\n"
         f"**Storage** {storage_label}"
     )
     st.divider()
-    st.warning("Synthetic data only. Do not upload real or confidential procurement records.")
+    st.markdown("**Built by Francesca Djoufack**")
+    st.markdown(
+        "- [GitHub Profile](https://github.com/FrannyBrave)\n"
+        "- [Repository & Docs](https://github.com/FrannyBrave/procure.ai)\n"
+        "- [Email](mailto:winniebrave9@gmail.com)"
+    )
+    st.caption("Synthetic data only. Do not upload real or confidential procurement records.")
 
 
 datasets = dataset_options()
@@ -336,10 +542,27 @@ active_ds = datasets[ss.active_dataset_id]
 # ---------------------------------------------------------------- Page 1: Overview Dashboard
 
 if page == "Overview Dashboard":
-    st.header("Executive Compliance Overview")
+    st.markdown(
+        """
+        <div class="procure-hero">
+            <h2>ProcureAI: Executive Compliance Overview</h2>
+            <p>
+                For procurement and AP teams: catches purchase orders and invoices that drift from contract terms
+                before money goes out the door. Every dollar figure is independently re-verified in Python, and
+                uncertain items route straight to a human review queue.
+            </p>
+            <div class="procure-pill-row">
+                <span class="procure-pill">6 Contract Policies</span>
+                <span class="procure-pill">Python-Verified Dollar Amounts</span>
+                <span class="procure-pill">Read-Only Database Boundary</span>
+                <span class="procure-pill">Immutable Human Review Queue</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.caption(
-        "Current compliance position across verified findings, human review status, and operational activity. "
-        "Detected compliance exposure represents verified dollars at risk, not automatically recovered cash."
+        "Detected compliance exposure represents verified dollars at risk on synthetic baseline data, not automatically recovered cash."
     )
 
     all_runs = store.list_runs(limit=100)
@@ -351,7 +574,7 @@ if page == "Overview Dashboard":
 
     if latest:
         st.markdown(execution_badge_html(latest["execution_mode"]), unsafe_allow_html=True)
-        st.caption(f"Latest compliance run: `{latest['run_id']}` on **{latest['dataset_label']}** ({latest['started_at']} UTC)")
+        st.caption(f"Latest compliance run: **{format_run_label(latest)}** on **{latest['dataset_label']}** ({format_utc_ts(latest['started_at'])})")
 
     latest_exp = analyze_exposure(
         latest_findings,
@@ -364,7 +587,7 @@ if page == "Overview Dashboard":
     k1, k2, k3, k4 = st.columns([1.45, 0.9, 1.15, 1.1])
     k1.metric("Verified Exposure", f"${latest_exp['deduplicated_exposure_usd']:,.2f}" if latest else "$0.00")
     k2.metric("Findings", len(latest_findings))
-    k3.metric("Pending", pending_count, delta=f"{approved_count} approved" if approved_count else None)
+    k3.metric("Pending Review", pending_count, delta=f"{approved_count} approved" if approved_count else None)
     k4.metric("Recorded Runs", len(all_runs))
     if latest_exp["overlap_count"] > 0:
         st.caption(
@@ -378,26 +601,26 @@ if page == "Overview Dashboard":
         left, right = st.columns(2)
         with left:
             st.markdown("#### Exposure by Policy")
-            by_policy = df.groupby("Policy")["Verified ($)"].sum().sort_values()
-            st.bar_chart(by_policy, horizontal=True, width="stretch")
+            by_policy = df.groupby("Policy")["Verified ($)"].sum().sort_values(ascending=False)
+            render_horizontal_exposure_chart(by_policy, "Policy", color="#1B365D")
         with right:
             st.markdown("#### Exposure by Supplier")
-            by_supplier = df.groupby("Supplier")["Verified ($)"].sum().sort_values()
-            st.bar_chart(by_supplier, horizontal=True, width="stretch")
+            by_supplier = df.groupby("Supplier")["Verified ($)"].sum().sort_values(ascending=False)
+            render_horizontal_exposure_chart(by_supplier, "Supplier", color="#0F766E")
 
     st.subheader("Recent Runs")
     if all_runs:
         hist_df = pd.DataFrame([
             {
-                "Run ID": r["run_id"],
+                "Run": format_run_label(r),
                 "Execution Mode": EXECUTION_MODE_LABELS.get(r["execution_mode"], r["execution_mode"]),
-                "Workflow": r["mode"],
+                "Workflow": WORKFLOW_LABELS.get(r["mode"], r["mode"]),
                 "Dataset": r["dataset_label"],
-                "Status": r["status"],
+                "Status": RUN_STATUS_LABELS.get(r["status"], r["status"]),
                 "Findings": r["findings_count"],
                 "Verified Exposure": r["verified_exposure_usd"],
                 "API Cost": r["cost_usd"],
-                "Started (UTC)": r["started_at"],
+                "Started": format_utc_ts(r["started_at"]),
             }
             for r in all_runs[:10]
         ])
@@ -432,15 +655,15 @@ elif page == "Data Ingestion":
     with st.expander("Supported Schemas, Relational Rules & Templates", expanded=False):
         st.markdown(
             "- **Full transactional batch** (`purchase_orders.csv` + `invoices.csv` + `credits.csv`): enables all 6 policies.\n"
-            "- **PO + Invoices batch** (without `credits.csv`): enables 5 policies (`missed_rebate` excluded).\n"
-            "- **Purchase Orders only**: enables 3 PO policies (`price_above_contract`, `off_contract`, `expired_contract`).\n"
-            "- **Invoices only**: validated against baseline POs; enables `invoice_po_mismatch` and `duplicate_invoice`.\n"
+            "- **PO + Invoices batch** (without `credits.csv`): enables 5 policies (Missed rebate excluded).\n"
+            "- **Purchase Orders only**: enables 3 PO policies (Price above contract, Off-contract spend, Expired contract).\n"
+            "- **Invoices only**: validated against baseline POs; enables Invoice ≠ PO and Duplicate invoice.\n"
             "- **Limits:** Max 5.0 MB and 10,000 rows per file. All free-text fields are treated strictly as untrusted data."
         )
         tcols = st.columns(3)
         for col, tname in zip(tcols, ("purchase_orders", "invoices", "credits")):
             col.download_button(
-                f"Download {tname} template",
+                f"Download {tname.replace('_', ' ')} template",
                 template_csv(tname),
                 file_name=f"{tname}_template.csv",
                 mime="text/csv",
@@ -448,7 +671,7 @@ elif page == "Data Ingestion":
             )
             col.caption("Columns: `" + "`, `".join(REQUIRED_COLUMNS[tname]) + "`")
 
-    st.subheader("Option 1 — Load Built-In Synthetic Sample Batch")
+    st.subheader("Option 1: Load Built-In Synthetic Sample Batch")
     sample_csvs = sample_batch_csvs()
     if st.button("Load Synthetic Sample Batch & Build Snapshot", type="primary", width="stretch"):
         desc, errs, warns = ingest_dataset(
@@ -478,7 +701,7 @@ elif page == "Data Ingestion":
     d3.download_button("Credits CSV", sample_csvs["credits"], "sample_credits.csv", "text/csv", width="stretch")
 
     st.divider()
-    st.subheader("Option 2 — Upload Custom Synthetic CSV Files")
+    st.subheader("Option 2: Upload Custom Synthetic CSV Files")
     with st.form("csv_upload_form"):
         batch_label = st.text_input("Batch label", value="Uploaded Synthetic Batch", max_chars=80)
         u1, u2, u3 = st.columns(3)
@@ -604,7 +827,7 @@ elif page == "Compliance Audit":
         selected_suppliers = sc2.multiselect(
             "Optional supplier filter (leave empty for all suppliers)",
             options=[r["supplier_id"] for r in SUPPLIER_ROWS],
-            format_func=lambda sid: f"{sid} — {SUPPLIER_NAMES.get(sid, sid)}",
+            format_func=lambda sid: f"{sid}: {SUPPLIER_NAMES.get(sid, sid)}",
         )
         d1, d2 = st.columns(2)
         date_from = d1.text_input("Optional start date (YYYY-MM-DD)", value="")
@@ -622,9 +845,11 @@ elif page == "Compliance Audit":
         "Run Live Claude Audit",
         type="secondary",
         disabled=(not live_enabled or not selected_policies),
-        help="Enabled only when Private Live AI mode is active." if not live_enabled else "Calls the Claude API.",
+        help="Disabled in the public demo to avoid paid API calls." if not live_enabled else "Calls the Claude API.",
         width="stretch",
     )
+    if not live_enabled:
+        act2.caption("Disabled in the public demo to avoid paid API calls. The saved run below shows a real Claude audit.")
 
     if run_precheck_clicked:
         try:
@@ -695,7 +920,7 @@ elif page == "Compliance Audit":
             options=run_ids,
             index=default_idx,
             format_func=lambda rid: next(
-                f"{r['run_id']} · {EXECUTION_MODE_LABELS.get(r['execution_mode'], r['execution_mode'])} · {r['dataset_label']}"
+                f"{format_run_label(r)} · {EXECUTION_MODE_LABELS.get(r['execution_mode'], r['execution_mode'])} · {r['dataset_label']}"
                 for r in audit_runs if r["run_id"] == rid
             ),
         )
@@ -711,7 +936,7 @@ elif page == "Compliance Audit":
         st.markdown(execution_badge_html(run["execution_mode"]), unsafe_allow_html=True)
         if run["status"] != "completed":
             st.warning(
-                f"Incomplete run (`{run['status']}`): any verified partial findings below were preserved. "
+                f"Incomplete run ({RUN_STATUS_LABELS.get(run['status'], run['status'])}): any verified partial findings below were preserved. "
                 f"{run.get('error_message') or ''}"
             )
         st.caption(run["evaluated_records_note"])
@@ -723,7 +948,7 @@ elif page == "Compliance Audit":
         m4.metric("API Cost", f"${run['cost_usd']:.2f}")
         st.caption(
             f"Duration: {run['duration_s']}s · Tool calls: {run['tool_calls']} · Turns: {run['turns']} · "
-            f"Status: `{run['status']}` · Gross findings sum: ${run_exp['gross_verified_exposure_usd']:,.2f}"
+            f"Status: {RUN_STATUS_LABELS.get(run['status'], run['status'])} · Gross findings sum: ${run_exp['gross_verified_exposure_usd']:,.2f}"
         )
         if run_exp["overlap_count"] > 0:
             st.info(run_exp["methodology_note"])
@@ -735,10 +960,10 @@ elif page == "Compliance Audit":
             left, right = st.columns(2)
             with left:
                 st.markdown("**Verified exposure by policy**")
-                st.bar_chart(df.groupby("Policy")["Verified ($)"].sum().sort_values(), horizontal=True, width="stretch")
+                render_horizontal_exposure_chart(df.groupby("Policy")["Verified ($)"].sum().sort_values(ascending=False), "Policy", color="#1B365D")
             with right:
                 st.markdown("**Verified exposure by supplier**")
-                st.bar_chart(df.groupby("Supplier")["Verified ($)"].sum().sort_values(), horizontal=True, width="stretch")
+                render_horizontal_exposure_chart(df.groupby("Supplier")["Verified ($)"].sum().sort_values(ascending=False), "Supplier", color="#0F766E")
             st.dataframe(
                 df,
                 hide_index=True,
@@ -752,15 +977,21 @@ elif page == "Compliance Audit":
             st.success("No compliance issues found within the selected scope.")
 
         st.markdown("---")
-        st.markdown(run["final_text"] or run["error_message"])
-        with st.expander(f"Execution Trace · {run_meta(run)}"):
+        brief_summary, brief_details = split_audit_brief(run["final_text"] or run["error_message"] or "")
+        if brief_summary:
+            with st.container(border=True):
+                st.markdown(brief_summary)
+        if brief_details:
+            with st.expander("Read Full Audit Brief, Breakdown & Recommended Actions", expanded=False):
+                st.markdown(brief_details)
+        with st.expander(f"Execution Trace ({run_meta(run)})", expanded=False):
             render_trace(run["trace"], st)
 
 
 # ---------------------------------------------------------------- Page 4: Ask (Spend Q&A)
 
 elif page == "Ask (Spend Q&A)":
-    st.header("Ask — Procurement Spend & Contract Q&A")
+    st.header("Ask: Procurement Spend & Contract Q&A")
     st.caption("Ask open-ended questions backed by SQL evidence, contract citations, and deterministic verification.")
 
     examples = [
@@ -843,17 +1074,37 @@ elif page == "Human Review Queue":
         st.info("No runs with findings yet. Run an offline pre-check or load demo history first.")
     else:
         rids = [r["run_id"] for r in runs_with_findings]
-        idx = rids.index(ss.selected_run_id) if ss.selected_run_id in rids else 0
+        findings_by_rid = store.get_all_findings_by_run(rids)
+        pending_by_rid = {
+            rid: sum(1 for f in findings_by_rid.get(rid, []) if f["review_status"] == "pending" or f["needs_review"])
+            for rid in rids
+        }
+        runs_with_pending = [rid for rid in rids if pending_by_rid.get(rid, 0) > 0]
+
+        # Default to the run that has pending review items (e.g., saved baseline audit with F-026)
+        # so visitors land directly on an actionable queue rather than an empty pre-check queue.
+        if ss.get("review_queue_run_id") in rids:
+            default_rid = ss["review_queue_run_id"]
+        elif ss.selected_run_id in rids and pending_by_rid.get(ss.selected_run_id, 0) > 0:
+            default_rid = ss.selected_run_id
+        elif runs_with_pending:
+            default_rid = runs_with_pending[0]
+        else:
+            default_rid = rids[0]
+
+        idx = rids.index(default_rid)
         c_run, c_rev = st.columns([3, 2])
         chosen_run_id = c_run.selectbox(
             "Select run to review",
             options=rids,
             index=idx,
             format_func=lambda rid: next(
-                f"{r['run_id']} ({r['findings_count']} findings · {r['execution_mode']})"
+                f"{format_run_label(r)} · {r['findings_count']} findings"
+                + (f" · {pending_by_rid[rid]} needs review" if pending_by_rid.get(rid, 0) else " · 0 pending")
                 for r in runs_with_findings if r["run_id"] == rid
             ),
         )
+        ss["review_queue_run_id"] = chosen_run_id
         ss.selected_run_id = chosen_run_id
         reviewer_id = c_rev.text_input(
             "Reviewer identifier (self-declared, not SSO)",
@@ -905,7 +1156,18 @@ elif page == "Human Review Queue":
         )
 
         if not queue:
-            st.success("No findings match this filter. Switch to 'All findings' to inspect auto-accepted items.")
+            other_pending = [
+                format_run_label(r)
+                for r in runs_with_findings
+                if r["run_id"] != chosen_run_id and pending_by_rid.get(r["run_id"], 0) > 0
+            ]
+            if other_pending:
+                st.info(
+                    f"No escalated findings in this run. Select **{other_pending[0]}** above to inspect "
+                    "items awaiting human review, or switch to **All findings** to view auto-accepted items."
+                )
+            else:
+                st.success("No findings match this filter. Switch to 'All findings' to inspect auto-accepted items.")
 
         for f in queue:
             v = f["verification"]
@@ -919,9 +1181,9 @@ elif page == "Human Review Queue":
                         f"{sname} · `{', '.join(f['record_ids'])}`"
                     )
                     st.markdown(
-                        f"Immutable Original Check: {STATUS_ICON.get(v['status'], '')} `{v['status']}` · "
+                        f"Original Verification: {STATUS_ICON.get(v['status'], '')} **{VERIFICATION_LABELS.get(v['status'], v['status'])}** · "
                         f"Verified **{v_amt}** (Claimed ${f['amount_at_risk_usd']:,.2f}) · "
-                        f"Confidence `{f['confidence']:.2f}` · Initial: `{f['initial_review_status']}`"
+                        f"Confidence `{f['confidence']:.2f}` · Initial: {REVIEW_STATUS_LABELS.get(f['initial_review_status'], f['initial_review_status'])}"
                     )
                     st.markdown(f"> {f['evidence']}")
                     if f.get("contract_clause"):
@@ -930,13 +1192,14 @@ elif page == "Human Review Queue":
                         st.caption("Verifier notes: " + " · ".join(v["notes"]))
 
                 with right:
-                    st.markdown(f"**Current Review Status:** `{f['review_status']}`")
+                    st.markdown(f"**Current Review Status:** {REVIEW_STATUS_LABELS.get(f['review_status'], f['review_status'])}")
                     if f.get("latest_decided_at"):
-                        st.caption(f"Last updated {f['latest_decided_at']} UTC by {f['latest_reviewer_id']}")
+                        st.caption(f"Last updated {format_utc_ts(f['latest_decided_at'])} by {f['latest_reviewer_id']}")
                     with st.form(key=f"rev_form_{chosen_run_id}_{f['finding_id']}"):
                         dec = st.selectbox(
                             "Decision",
                             options=["approved", "rejected", "pending"],
+                            format_func=lambda d: REVIEW_STATUS_LABELS.get(d, d.title()),
                             index=["approved", "rejected", "pending"].index(
                                 f["review_status"] if f["review_status"] in ("approved", "rejected", "pending") else "approved"
                             ),
@@ -952,7 +1215,7 @@ elif page == "Human Review Queue":
                                 store.record_review_decision(
                                     chosen_run_id, f["finding_id"], dec, reviewer_id, notes
                                 )
-                                st.success(f"Recorded `{dec}` decision for {f['finding_id']}.")
+                                st.success(f"Recorded {REVIEW_STATUS_LABELS.get(dec, dec)} decision for {f['finding_id']}.")
                                 st.rerun()
                             except (ValueError, KeyError) as exc:
                                 st.error(str(exc))
@@ -985,9 +1248,9 @@ elif page == "Human Review Queue":
                     with st.expander(f"Decision Audit Trail ({len(f['decision_history'])} entry/entries)"):
                         trail_df = pd.DataFrame([
                             {
-                                "UTC Timestamp": d["decided_at"],
+                                "Recorded At": format_utc_ts(d["decided_at"]),
                                 "Reviewer (Self-Declared)": d["reviewer_id"],
-                                "Decision": d["decision"],
+                                "Decision": REVIEW_STATUS_LABELS.get(d["decision"], d["decision"]),
                                 "Notes": d["notes"],
                             }
                             for d in f["decision_history"]
@@ -1018,17 +1281,17 @@ elif page == "Audit History":
     else:
         df = pd.DataFrame([
             {
-                "Run ID": r["run_id"],
+                "Run": format_run_label(r),
                 "Execution Mode": EXECUTION_MODE_LABELS.get(r["execution_mode"], r["execution_mode"]),
-                "Workflow": r["mode"],
+                "Workflow": WORKFLOW_LABELS.get(r["mode"], r["mode"]),
                 "Dataset": r["dataset_label"],
-                "Status": r["status"],
+                "Status": RUN_STATUS_LABELS.get(r["status"], r["status"]),
                 "Findings": r["findings_count"],
                 "Verified Exposure": r["verified_exposure_usd"],
                 "Escalated": r["escalated_count"],
                 "Duration (s)": r["duration_s"],
                 "API Cost": r["cost_usd"],
-                "Started (UTC)": r["started_at"],
+                "Started": format_utc_ts(r["started_at"]),
             }
             for r in runs
         ])
@@ -1042,7 +1305,14 @@ elif page == "Audit History":
             },
         )
 
-        inspect_id = st.selectbox("Inspect & export historical run", options=[r["run_id"] for r in runs])
+        inspect_id = st.selectbox(
+            "Inspect & export historical run",
+            options=[r["run_id"] for r in runs],
+            format_func=lambda rid: next(
+                f"{format_run_label(r)} · {r['dataset_label']}"
+                for r in runs if r["run_id"] == rid
+            ),
+        )
         sel_run = store.get_run(inspect_id)
         sel_findings = store.get_findings_for_run(inspect_id)
         st.markdown(execution_badge_html(sel_run["execution_mode"]), unsafe_allow_html=True)
@@ -1070,11 +1340,15 @@ elif page == "Audit History":
 
 elif page == "Operational Monitoring":
     st.header("Operational Monitoring & Execution Telemetry")
-    st.info(
-        "Metrics below are computed centrally (`services/metrics.py`) from actual persisted run records. "
-        "Historical AI demo replays are never counted as new paid live API spend, deterministic pre-checks "
-        "are never blended into LLM latency/cost averages, and precision/recall appear exclusively in **Evaluations**."
+    st.caption(
+        "Tracks run speed, tool usage, review backlog, and API spend separately by execution mode so offline checks and demo replays never distort live AI cost."
     )
+    with st.expander("How operational metrics are separated", expanded=False):
+        st.markdown(
+            "- **Strict mode separation:** Live AI runs, offline deterministic pre-checks, and saved historical demo replays are tracked separately.\n"
+            "- **No blended averages:** Offline pre-checks are never averaged into LLM duration or API cost.\n"
+            "- **Labeled accuracy stays isolated:** Ground-truth precision and recall appear only on the **Evaluations** page."
+        )
 
     mode_filter = st.selectbox(
         "Execution mode slice",
@@ -1158,22 +1432,71 @@ elif page == "Operational Monitoring":
     )
 
     if snap["trend_rows"]:
-        tdf = pd.DataFrame(snap["trend_rows"])
+        # Build unique, human-readable chart labels instead of raw run IDs
+        label_counts: dict[str, int] = {}
+        trend_labeled = []
+        for r in snap["trend_rows"]:
+            base = format_run_label(r, short=True)
+            label_counts[base] = label_counts.get(base, 0) + 1
+            lbl = base if label_counts[base] == 1 else f"{base} #{label_counts[base]}"
+            trend_labeled.append({**r, "run_label": lbl})
+        tdf = pd.DataFrame(trend_labeled)
+        run_order = [r["run_label"] for r in trend_labeled]
+
         t1, t2 = st.columns(2)
         with t1:
             st.markdown("#### Findings per Run")
-            st.bar_chart(tdf.set_index("run_id")[["findings_count", "escalated_count"]], width="stretch")
+            findings_long = pd.DataFrame([
+                {"Run": r["run_label"], "Metric": "Findings", "Count": r["findings_count"]}
+                for r in trend_labeled
+            ] + [
+                {"Run": r["run_label"], "Metric": "Escalated", "Count": r["escalated_count"]}
+                for r in trend_labeled
+            ])
+            chart_findings = (
+                alt.Chart(findings_long)
+                .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+                .encode(
+                    x=alt.X("Run:N", sort=run_order, axis=alt.Axis(labelAngle=-20, labelAlign="right", labelLimit=140, title=None)),
+                    xOffset="Metric:N",
+                    y=alt.Y("Count:Q", axis=alt.Axis(title="Count")),
+                    color=alt.Color(
+                        "Metric:N",
+                        scale=alt.Scale(
+                            domain=["Findings", "Escalated"],
+                            range=["#1B365D", "#0F766E"],
+                        ),
+                        legend=alt.Legend(orient="top", title=None, columns=2),
+                    ),
+                    tooltip=["Run:N", "Metric:N", "Count:Q"],
+                )
+                .properties(height=280, padding={"right": 12})
+            )
+            st.altair_chart(chart_findings, width="stretch")
         with t2:
             st.markdown("#### Processing Duration (s)")
-            st.bar_chart(tdf.set_index("run_id")[["duration_s"]], width="stretch")
+            chart_dur = (
+                alt.Chart(tdf)
+                .mark_bar(color="#1B365D", cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+                .encode(
+                    x=alt.X("run_label:N", sort=run_order, axis=alt.Axis(labelAngle=-20, labelAlign="right", labelLimit=140, title=None)),
+                    y=alt.Y("duration_s:Q", axis=alt.Axis(title="Seconds")),
+                    tooltip=[
+                        alt.Tooltip("run_label:N", title="Run"),
+                        alt.Tooltip("duration_s:Q", format=".1f", title="Duration (s)"),
+                    ],
+                )
+                .properties(height=280, padding={"right": 12})
+            )
+            st.altair_chart(chart_dur, width="stretch")
 
         st.subheader("Per-Run Execution Telemetry")
         tel_df = pd.DataFrame([
             {
-                "Run ID": r["run_id"],
-                "Mode": r["execution_mode"],
-                "Status": r["status"],
-                "Model": f"{r['model']} ({r['effort']})",
+                "Run": r["run_label"],
+                "Execution Mode": EXECUTION_MODE_LABELS.get(r["execution_mode"], r["execution_mode"]),
+                "Status": RUN_STATUS_LABELS.get(r["status"], r["status"]),
+                "Model": format_model_label(r["model"], r["effort"]),
                 "Scope Recs": r["scope_records_count"],
                 "SQL Rows": r["sql_rows_returned"],
                 "Eval Recs": r["evaluated_records_count"],
@@ -1183,9 +1506,9 @@ elif page == "Operational Monitoring":
                 "Tools": r["tool_calls"],
                 "Duration (s)": r["duration_s"],
                 "Cost ($)": r["cost_usd"],
-                "Error": r["error_message"] or "—",
+                "Error": r["error_message"] or "-",
             }
-            for r in reversed(snap["trend_rows"])
+            for r in reversed(trend_labeled)
         ])
         st.dataframe(
             tel_df,
@@ -1199,7 +1522,7 @@ elif page == "Operational Monitoring":
         st.subheader("Error & Incident Categories")
         if sel["errors_by_category"]:
             err_df = pd.DataFrame([
-                {"Category": k, "Count": v}
+                {"Category": ERROR_CATEGORY_LABELS.get(k, k.replace("_", " ").title()), "Count": v}
                 for k, v in sorted(sel["errors_by_category"].items(), key=lambda kv: kv[1], reverse=True)
             ])
             st.dataframe(err_df, hide_index=True, width="stretch")
@@ -1208,8 +1531,14 @@ elif page == "Operational Monitoring":
     with c_cfg:
         st.subheader("Active Runtime Configuration")
         cfg = snap["config_snapshot"]
+        cfg_rows = []
+        for k, v in cfg.items():
+            val_str = STORAGE_VALUE_LABELS.get(str(v), str(v))
+            if k == "public_demo_mode":
+                val_str = "Enabled" if v else "Disabled"
+            cfg_rows.append({"Setting": SETTING_LABELS.get(k, k.replace("_", " ").title()), "Value": val_str})
         st.dataframe(
-            pd.DataFrame([{"Setting": k, "Value": str(v)} for k, v in cfg.items()]),
+            pd.DataFrame(cfg_rows),
             hide_index=True,
             width="stretch",
         )
@@ -1217,8 +1546,17 @@ elif page == "Operational Monitoring":
     st.subheader("Recent Sanitized Operational Events")
     events = snap["events"][:50]
     if events:
+        ev_df = pd.DataFrame([
+            {
+                "Time": format_utc_ts(e["timestamp"]),
+                "Level": e["level"],
+                "Category": ERROR_CATEGORY_LABELS.get(e["category"], e["category"].replace("_", " ").title()),
+                "Message": e["message"],
+            }
+            for e in events
+        ])
         st.dataframe(
-            pd.DataFrame(events)[["timestamp", "level", "category", "run_id", "message"]],
+            ev_df,
             hide_index=True,
             width="stretch",
         )
@@ -1234,8 +1572,8 @@ elif page == "Operational Monitoring":
 elif page == "Evaluations":
     st.header("Labeled Evaluations (Historical Ground-Truth Benchmark)")
     st.info(
-        "Evaluation metrics below are scored against the isolated synthetic answer key (`data/answers/`, "
-        "26 planted issues worth $74,037.25) that the agent never sees. Uploaded datasets never alter or "
+        "Evaluation metrics below are scored against an isolated synthetic answer key "
+        "(26 planted issues worth $74,037.25) that the agent never sees. Uploaded datasets never alter or "
         "contaminate these labeled benchmarks."
     )
 
@@ -1244,7 +1582,9 @@ elif page == "Evaluations":
     if report and report.get("audit"):
         runs = report["audit"]
         s = report["audit_summary"]
-        st.caption(f"Source artifact: `{evals[-1].name}` (created {report.get('created_at', 'unknown')})")
+        st.caption(
+            f"Saved {len(runs)}-run baseline benchmark · Recorded {format_utc_ts(report.get('created_at'))}"
+        )
 
         c1, c2, c3, c4 = st.columns([0.9, 1.35, 0.95, 0.95])
         c1.metric("Audit Runs", len(runs))
@@ -1256,8 +1596,8 @@ elif page == "Evaluations":
         st.dataframe(
             pd.DataFrame([
                 {
-                    "Run": r["run_id"],
-                    "Model": r["model"],
+                    "Run": f"Baseline Audit #{idx + 1}",
+                    "Model": format_model_label(r["model"], r.get("effort", config.EFFORT)),
                     "Precision": r["precision"],
                     "Recall": r["recall"],
                     "F1": r["f1"],
@@ -1266,7 +1606,7 @@ elif page == "Evaluations":
                     "Tool Calls": r["tool_calls"],
                     "Seconds": r["duration_s"],
                 }
-                for r in runs
+                for idx, r in enumerate(runs)
             ]),
             hide_index=True,
             width="stretch",

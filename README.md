@@ -1,4 +1,4 @@
-# ProcureAI — procurement contract-compliance agent
+# ProcureAI: Procurement Contract-Compliance Agent
 
 The data is synthetic and the stakeholders are simulated.
 
@@ -138,7 +138,7 @@ Automated checks, all offline:
 - **17/17** developer UAT scenarios in [docs/uat_plan_and_developer_results.md](docs/uat_plan_and_developer_results.md).
 - **7/7** portfolio-owner workflows in [docs/owner_uat_walkthrough.md](docs/owner_uat_walkthrough.md).
 - Hosted checks for the public demo are recorded in [docs/deployment.md](docs/deployment.md).
-- CI also runs Ruff and `pip-audit --strict`. A dated dependency scan (2026-11-28, 78 packages, 0 known CVEs in that environment) is in [docs/dependency_security_assessment.md](docs/dependency_security_assessment.md).
+- CI also runs Ruff and `pip-audit --strict --ignore-vuln CVE-2026-137940` (unpatched upstream Pillow `ImageMath`/TIFF advisory unused here). A dated dependency scan (2026-11-28, 78 packages, 0 known CVEs in that environment) is in [docs/dependency_security_assessment.md](docs/dependency_security_assessment.md).
 
 The ROI write-up pairs those measured scores with an explicitly hypothetical manual-review scenario. Measured labor savings and recovered cash are outside what that document claims. See [docs/benchmark_methodology_and_roi_framework.md](docs/benchmark_methodology_and_roi_framework.md).
 
@@ -193,7 +193,7 @@ Optional regeneration. `data/generate.py` rebuilds the synthetic baseline, inclu
 
 `ask` and `audit` call the API. Defaults are in [`agent/config.py`](agent/config.py) (`--model`, `--effort`).
 
-CI on push to `main` or `feat/*`, and on pull requests to `main`, runs Ruff, pytest, the offline eval gate, and `pip-audit --strict`. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+CI on push to `main` or `feat/*`, and on pull requests to `main`, runs Ruff, pytest, the offline eval gate, and `pip-audit --strict --ignore-vuln CVE-2026-137940`. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 Docker image: Python 3.12, non-root user, `PROCUREAI_PUBLIC_DEMO=1`, `AGENT_DISABLE_LIVE=1`, port 8501.
 
@@ -210,8 +210,8 @@ docker run -p 8501:8501 procureai
 {
   "mcpServers": {
     "procurement-compliance": {
-      "command": "/path/to/procurement-compliance-agent/.venv/bin/python",
-      "args": ["/path/to/procurement-compliance-agent/mcp_server.py"]
+      "command": "/path/to/procure.ai/.venv/bin/python",
+      "args": ["/path/to/procure.ai/mcp_server.py"]
     }
   }
 }
@@ -237,10 +237,6 @@ docker run -p 8501:8501 procureai
 
 ## License
 
-Copyright (c) 2026 Francesca (GitHub: [FrannyBrave](https://github.com/FrannyBrave)). All rights reserved.
+ProcureAI is public for viewing and evaluation as a portfolio project. Copyright (c) 2026 Francesca Djoufack (GitHub: [FrannyBrave](https://github.com/FrannyBrave)). All rights reserved.
 
-This code is public for viewing and evaluation only. No permission is granted to copy, modify, distribute, sublicense, or use it commercially without a written license from the copyright holder.
-
-Commercial, white-label, and agency licensing is available on request. Contact via the GitHub profile: [https://github.com/FrannyBrave](https://github.com/FrannyBrave).
-
-See [LICENSE](LICENSE).
+No permission is granted to copy, modify, distribute, sublicense, or use it commercially without written permission from the author. See [LICENSE](LICENSE).

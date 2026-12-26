@@ -6,7 +6,7 @@ This concise walkthrough lets you personally validate ProcureAI from the perspec
 
 ## 1. Launch the Application Locally
 
-Open your terminal in `/Users/admin/procurement-compliance-agent` and run:
+Open your terminal in your local `procure.ai` repository folder and run:
 
 ```bash
 PROCUREAI_PUBLIC_DEMO=1 .venv/bin/streamlit run app.py --server.port 8501

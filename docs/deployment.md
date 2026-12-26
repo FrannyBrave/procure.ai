@@ -3,7 +3,7 @@
 ## 1. Selected Hosting Architecture & Verified Deployment
 
 - **Platform:** **Streamlit Community Cloud** (Free tier — \$0 hosting cost, native GitHub integration, encrypted Secrets UI).
-- **Verified Public Demonstration URL:** [https://procureai-compliance-demo.streamlit.app/](https://procureai-compliance-demo.streamlit.app/) *(deployed from `FrannyBrave/procurement-compliance-agent`, branch `feature/enterprise-procureai`, main file `app.py`; verified live `2026-11-28` on Streamlit Community Cloud's default Python runtime with zero exceptions)*.
+- **Verified Public Demonstration URL:** [https://procureai-compliance-demo.streamlit.app/](https://procureai-compliance-demo.streamlit.app/) *(repository `FrannyBrave/procure.ai`, branch `main`, main file `app.py`; originally verified live `2026-11-28` on Streamlit Community Cloud's default Python runtime with zero exceptions)*.
 - **Public Security Posture:** Deployed strictly in **Public Demonstration Mode** (`PROCUREAI_PUBLIC_DEMO = "1"`, `AGENT_DISABLE_LIVE = "1"`, and **no `ANTHROPIC_API_KEY`** configured). Public visitors can load sample data, upload and validate synthetic CSVs, run offline deterministic policy pre-checks, explore historical AI replay, record session-isolated human review decisions, view operational monitoring, and download reports with **\$0 API spend risk**.
 
 ---
@@ -14,7 +14,7 @@
 - [x] `.streamlit/config.toml` sets restrained corporate theme and `gatherUsageStats = false`.
 - [x] `agent/config.py` reads `PROCUREAI_PUBLIC_DEMO` and `AGENT_DISABLE_LIVE` from both environment variables and `st.secrets`, enforcing live API blocking server-side.
 - [x] `.gitignore` excludes `.env`, `.env.*`, `state/`, `runs/`, `.venv/`, `.streamlit/secrets.toml`, `*.key`, `*.pem`.
-- [x] 0 forbidden files tracked in Git; 0 known CVEs across 78 scanned packages (`pip-audit`); all offline automated tests passing.
+- [x] 0 forbidden files tracked in Git; `pip-audit --strict` clean apart from one documented, non-applicable Pillow advisory (`CVE-2026-137940`); all offline automated tests passing.
 
 ---
 
@@ -23,8 +23,8 @@
 1. Sign in to **[https://share.streamlit.io](https://share.streamlit.io)** with your GitHub account (`FrannyBrave`).
 2. Click **Create app** (or **New app**) → **Deploy a public app from GitHub**.
 3. Configure repository settings:
-   - **Repository:** `FrannyBrave/procurement-compliance-agent`
-   - **Branch:** `feature/enterprise-procureai` *(until merged to `main` after final review)*
+   - **Repository:** `FrannyBrave/procure.ai`
+   - **Branch:** `main`
    - **Main file path:** `app.py`
    - **App URL (optional):** e.g., `procureai-compliance-demo`
 4. Click **Advanced settings**:

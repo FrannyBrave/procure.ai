@@ -744,14 +744,17 @@ def run_deterministic_precheck(
         float(f["verification"]["computed_amount_usd"] or 0.0)
         for f in findings if f["verification"]["status"] == "verified"
     )
+    from .reports import ISSUE_LABELS
+
+    readable_policies = ", ".join(ISSUE_LABELS.get(p, p) for p in selected) if selected else "None"
     summary_md = (
         f"### Offline Deterministic Policy Pre-Check Summary *(Not a Live AI Run)*\n\n"
-        f"- **Dataset:** {dataset_label} (`{dataset_id}`)\n"
-        f"- **Policies evaluated:** {', '.join(selected) if selected else 'None'}\n"
+        f"- **Dataset:** {dataset_label}\n"
+        f"- **Policies evaluated:** {readable_policies}\n"
         f"- **Records evaluated:** {evaluated_records} policy-level record checks across {scope_records_count} in-scope records\n"
         f"- **Verified compliance exposure:** **${verified_total:,.2f}** across **{len(findings)}** finding(s)\n\n"
         f"> **Scope & Limitation Note:** This offline pre-check applies deterministic Python rules over structured "
-        f"tables and extracted contract terms (`terms.json`). It does not call the Claude API, does not interpret "
+        f"tables and extracted contract terms. It does not call the Claude API, does not interpret "
         f"free-text contract prose or subtle edge-case ambiguities, and schema validation does not guarantee perfect "
         f"compliance detection on arbitrary real-world datasets."
     )
