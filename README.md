@@ -162,7 +162,7 @@ Requires Python 3.12 (the version in CI and the Docker image). The baseline data
 
 ```bash
 git clone https://github.com/FrannyBrave/procure.ai.git
-cd procurement-compliance-agent
+cd procurement-compliance-agent → cd procure.ai
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
