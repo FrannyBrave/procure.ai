@@ -21,13 +21,17 @@ The data is synthetic and the stakeholders are simulated.
 
 Purchase orders and invoices drift from contract terms, and manual checks are slow and rare.
 
+**Who it's for**
+
+Procurement and accounts payable compliance teams who need to catch contract drift on invoices and POs without reviewing every record by hand.
+
 **What I built**
 
 An AI agent investigates purchase orders, invoices, and contracts through read-only tools. The same read-only tools are exposed via an MCP server. This is release v0.9.0, with the live demo above and [handover docs](docs/operational_handover.md).
 
 **Key decisions**
 
-Python re-verifies every finding against source records and recalculates the dollar amount. Unverified findings or findings below 0.80 confidence go to a human review queue, and the original finding is never overwritten. The agent cannot access the answer key.
+Python re-verifies every finding against source records and recalculates the dollar amount. Unverified findings or findings below 0.80 confidence go to a human review queue, and the original finding is never overwritten. The agent cannot access the answer key. I chose to slow the agent down with verification and human review because a missed or false dollar finding costs more trust than speed saves.
 
 **Proof it works**
 
