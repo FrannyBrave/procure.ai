@@ -2,6 +2,8 @@
 
 The data is synthetic and the stakeholders are simulated.
 
+**Product docs:** [Business requirements](docs/business_requirements_and_feasibility.md) · [UAT plan and results](docs/uat_plan_and_developer_results.md) · [Adoption and pilot plan](docs/user_enablement_and_adoption.md) · [Live demo](https://procureai-compliance-demo.streamlit.app/)
+
 **[Open the live demo](https://procureai-compliance-demo.streamlit.app/)**
 
 [https://procureai-compliance-demo.streamlit.app/](https://procureai-compliance-demo.streamlit.app/)
